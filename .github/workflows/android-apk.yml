@@ -18,6 +18,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Download and recolor launcher icon
+        run: |
+          python3 -m pip install --break-system-packages Pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          from PIL import Image
+          import colorsys, io
+          url = "https://play-lh.googleusercontent.com/GPQtCvgm6EWWqef8VCp94qxAk-S6W6sSZ4LpEHSdStn_zrQK13kDI3G1RjFQc5dkQlTJ6stNPAxLMuGco151e7Y=w240-h480"
+          request = Request(url, headers={"User-Agent": "Mozilla/5.0"})
+          with urlopen(request, timeout=30) as response:
+              image = Image.open(io.BytesIO(response.read())).convert("RGB")
+          pixels = image.load()
+          for y in range(image.height):
+              for x in range(image.width):
+                  r, g, b = pixels[x, y]
+                  h, s, v = colorsys.rgb_to_hsv(r/255, g/255, b/255)
+                  # Shift the light wooden guitar top to a saturated red-orange.
+                  # Keep the dark fretboard, black soundhole, and metallic strings intact.
+                  if 0.045 <= h <= 0.18 and s >= 0.13 and v >= 0.24:
+                      h = 0.035
+                      s = min(1.0, s * 1.55 + 0.10)
+                      pixels[x, y] = tuple(round(c*255) for c in colorsys.hsv_to_rgb(h, s, v))
+          image = image.resize((512, 512), Image.Resampling.LANCZOS)
+          target = Path("app/src/main/res/drawable-nodpi/ic_launcher.png")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          image.save(target, format="PNG", optimize=True)
+          print(f"Prepared {target}: {image.size[0]}x{image.size[1]}")
+          PY
       - name: Check JavaScript syntax
         run: node --check app/src/main/assets/app.js
       - name: Check HTML and JavaScript element references
