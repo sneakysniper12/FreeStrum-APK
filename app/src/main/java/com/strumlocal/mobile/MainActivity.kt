@@ -57,6 +57,36 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) webView.loadUrl("https://appassets.androidplatform.net/assets/index.html") else webView.restoreState(savedInstanceState)
     }
 
+    private inner class FreeStrumNetwork {
+        @JavascriptInterface fun request(url: String, method: String, body: String): String {
+            var connection: HttpURLConnection? = null
+            return try {
+                val target = URL(url)
+                require(target.protocol == "http" || target.protocol == "https")
+                val conn = (target.openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    connectTimeout = 12000
+                    readTimeout = 30000
+                    setRequestProperty("Accept", "application/json")
+                    val cookie = getSharedPreferences("freelist", MODE_PRIVATE).getString("cookie", null)
+                    if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
+                    if (body.isNotEmpty()) { doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8") }
+                }
+                connection = conn
+                if (body.isNotEmpty()) conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                conn.headerFields["Set-Cookie"]?.firstOrNull()?.substringBefore(";")?.let { cookie ->
+                    getSharedPreferences("freelist", MODE_PRIVATE).edit().putString("cookie", cookie).apply()
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                JSONObject().put("status", code).put("body", response).toString()
+            } catch (e: Exception) {
+                JSONObject().put("status", 0).put("body", "").put("error", e.message ?: "Network error").toString()
+            } finally { connection?.disconnect() }
+        }
+    }
+
     @Deprecated("Deprecated by Android, retained for broad WebView file chooser compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
