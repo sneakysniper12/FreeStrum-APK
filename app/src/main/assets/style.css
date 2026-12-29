@@ -24,3 +24,5 @@
 .chordpro-line strong{color:var(--green);font-size:12px;min-height:16px}
 .chordpro-line span span{white-space:pre-wrap;color:var(--text)}
 @media(max-width:560px){.sheet-search{grid-template-columns:1fr 1fr}.sheet-search button{grid-column:1/-1}.source-links{gap:8px 14px}.sheet-lyric{gap:8px}.import-chordpro{flex-wrap:wrap}}
+
+.server-actions{display:flex;gap:8px;flex-wrap:wrap}.server-results{display:grid;gap:7px;margin-top:12px}.fl-track{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0d171e;border:1px solid var(--line);border-radius:9px;padding:9px;font-size:12px}.fl-track span{min-width:0;overflow-wrap:anywhere}.fl-track button{padding:8px 10px;white-space:nowrap}
