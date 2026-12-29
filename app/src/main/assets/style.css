@@ -28,3 +28,24 @@
 .server-actions{display:flex;gap:8px;flex-wrap:wrap}.server-results{display:grid;gap:7px;margin-top:12px}.fl-track{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0d171e;border:1px solid var(--line);border-radius:9px;padding:9px;font-size:12px}.fl-track span{min-width:0;overflow-wrap:anywhere}.fl-track button{padding:8px 10px;white-space:nowrap}
 
 .generate-sheet{width:100%;margin:12px 0 2px;padding:14px;font-size:14px;letter-spacing:.2px;box-shadow:0 5px 18px #45d6a01c}
+
+.aligned-lyric{padding:9px 10px;border-radius:8px;background:#0d171e;overflow-x:auto}
+.aligned-chords,.aligned-words{display:flex;align-items:flex-end;white-space:pre;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.5;min-width:max-content}
+.aligned-chords{min-height:19px;color:var(--green);font-weight:800}
+.aligned-words{color:#e5edf0}
+.lyric-cell{display:inline-flex;flex-direction:column;white-space:pre}
+.lyric-cell strong{font-size:12px;line-height:1.25;min-height:16px;color:var(--green)}
+.space-cell{min-width:0}
+.sheet-footnote{font-size:10px;color:var(--muted);line-height:1.45;margin:6px 2px 12px}
+.sheet-print{margin:10px 0 0;background:#263442;color:var(--text)}
+@media print{
+ body{background:#fff!important;color:#111!important;padding:0}
+ header,footer,.hero,.upload,.streaming,.sheet-search,#generateSheet,#clearSheet,.sheet-toolbar,.import-chordpro,.server,.sectionhead button,.sheet-status{display:none!important}
+ main{max-width:none;padding:0}
+ #sheet{background:#fff!important;border:0!important;color:#111!important;margin:0;padding:0}
+ #sheetContent{max-height:none;overflow:visible;display:block}
+ .aligned-lyric,.timeline-row,.shape-card{background:#fff!important;border:1px solid #ddd!important;break-inside:avoid;color:#111!important;margin:0 0 8px}
+ .aligned-words{color:#111!important}
+ .aligned-chords,.aligned-chords strong,.lyric-cell strong,.timeline-row strong,.shape-card strong{color:#111!important}
+ .sheet-footnote,.muted,.message{color:#444!important}
+}
