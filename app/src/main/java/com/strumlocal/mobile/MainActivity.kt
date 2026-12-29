@@ -1,6 +1,8 @@
 package com.strumlocal.mobile
 
 import android.app.Activity
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -57,6 +59,11 @@ class MainActivity : Activity() {
                 if (!isMainFrame || sourceOrigin.scheme != "https" ||
                     sourceOrigin.host != "appassets.androidplatform.net") return@addWebMessageListener
                 val payload = message.data ?: return@addWebMessageListener
+                val request = try { JSONObject(payload) } catch (_: Exception) { return@addWebMessageListener }
+                if (request.optString("action") == "printSheet") {
+                    runOnUiThread { printSongSheet() }
+                    return@addWebMessageListener
+                }
                 networkExecutor.execute {
                     val response = performNetworkRequest(payload)
                     runOnUiThread { replyProxy.postMessage(response) }
@@ -100,6 +107,21 @@ class MainActivity : Activity() {
             webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
         } else {
             webView.restoreState(savedInstanceState)
+        }
+    }
+
+    private fun printSongSheet() {
+        try {
+            val printManager = getSystemService(PRINT_SERVICE) as PrintManager
+            val adapter = webView.createPrintDocumentAdapter("FreeStrum-song-sheet")
+            val attributes = PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setResolution(PrintAttributes.Resolution("fre strum", "PDF", 300, 300))
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .build()
+            printManager.print("FreeStrum song sheet", adapter, attributes)
+        } catch (_: Exception) {
+            // Android displays its own print UI and handles Save as PDF.
         }
     }
 
