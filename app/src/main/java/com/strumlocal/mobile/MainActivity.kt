@@ -158,7 +158,7 @@ class MainActivity : Activity() {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= 80 * 1024 * 1024) { "Audio file exceeds the 80 MB transfer limit." }
+                        require(total <= 40 * 1024 * 1024) { "Audio file exceeds the 40 MB transfer limit." }
                         output.write(buffer, 0, count)
                     }
                 }
