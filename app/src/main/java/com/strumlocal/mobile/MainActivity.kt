@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -145,12 +147,27 @@ class MainActivity : Activity() {
                         .edit().putString(originKey, cookie).apply()
                 }
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            JSONObject()
-                .put("id", requestId)
-                .put("status", code)
-                .put("body", response)
-                .toString()
+            val wantsBase64 = data.optString("responseType") == "base64" && code in 200..299
+            val result = JSONObject().put("id", requestId).put("status", code)
+            if (wantsBase64) {
+                val output = ByteArrayOutputStream()
+                stream?.use { input ->
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 80 * 1024 * 1024) { "Audio file exceeds the 80 MB transfer limit." }
+                        output.write(buffer, 0, count)
+                    }
+                }
+                result.put("bodyBase64", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP))
+            } else {
+                val response = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                result.put("body", response)
+            }
+            result.toString()
         } catch (e: Exception) {
             JSONObject()
                 .put("id", requestId)
