@@ -61,7 +61,9 @@ async function flImportSpotifyTrack(){const raw=$('#spotifyPlaylistUrl').value.t
 $('#connectFreeListen').onclick=()=>flConnect(false);$('#setupFreeListen').onclick=()=>flConnect(true);$('#loadSpotifyPlaylist').onclick=flPlaylist;$('#importSpotifyTrack').onclick=flImportSpotifyTrack;$('#serverUrl').value=localStorage.getItem('freeStrumServerUrl')||'';$('#freeListenUser').value=localStorage.getItem('freeListenUsername')||'';
 
 // Sheet editor: manual chord placements and section labels are stored for the current sheet.
-\n\n// Appearance preferences: saved locally on this device.
+
+
+// Appearance preferences: saved locally on this device.
 (function(){
  const presets={
   midnight:{bg:'#0c1218',panel:'#151e28',line:'#293746',text:'#edf4f5',muted:'#9aaab5',accent:'#45d6a0',blue:'#8bb9ff'},
@@ -74,7 +76,21 @@ $('#connectFreeListen').onclick=()=>flConnect(false);$('#setupFreeListen').oncli
  const preset=$('#themePreset'),accent=$('#themeAccent'),background=$('#themeBackground'),panel=$('#themePanel');
  function apply(t){for(const [k,v] of Object.entries(t)){root.style.setProperty('--'+k,v)};root.style.colorScheme=(t.bg.toLowerCase()==='#f3f6f8'?'light':'dark');document.querySelector('meta[name="theme-color"]')?.setAttribute('content',t.bg);}
  function save(){const t={...(presets[preset.value]||presets.midnight)};if(preset.value==='custom'){t.bg=background.value;t.panel=panel.value;t.accent=accent.value;}apply({bg:t.bg,panel:t.panel,line:t.line||'#293746',text:t.text||'#edf4f5',muted:t.muted||'#9aaab5',green:t.accent,blue:t.blue||t.accent});localStorage.setItem('freeStrumTheme',JSON.stringify({preset:preset.value,accent:accent.value,background:background.value,panel:panel.value}));}
- function load(){let s;try{s=JSON.parse(localStorage.getItem('freeStrumTheme')||'null')}catch{};if(s&&(presets[s.preset]||s.preset==='custom')){preset.value=s.preset;accent.value=s.accent||presets[s.preset].accent;background.value=s.background||presets[s.preset].bg;panel.value=s.panel||presets[s.preset].panel;}else{preset.value='midnight'};if(preset.value==='custom'){save();return}const t=presets[preset.value];accent.value=t.accent;background.value=t.bg;panel.value=t.panel;apply({bg:t.bg,panel:t.panel,line:t.line,text:t.text,muted:t.muted,green:t.accent,blue:t.blue});}
+ function load(){
+  let saved;
+  try{saved=JSON.parse(localStorage.getItem('freeStrumTheme')||'null')}catch{}
+  if(saved&&(presets[saved.preset]||saved.preset==='custom')){
+   preset.value=saved.preset;
+   const base=presets[saved.preset]||presets.midnight;
+   accent.value=saved.accent||base.accent;
+   background.value=saved.background||base.bg;
+   panel.value=saved.panel||base.panel;
+  }else{preset.value='midnight'}
+  if(preset.value==='custom'){save();return}
+  const t=presets[preset.value];
+  accent.value=t.accent;background.value=t.bg;panel.value=t.panel;
+  apply({bg:t.bg,panel:t.panel,line:t.line,text:t.text,muted:t.muted,green:t.accent,blue:t.blue});
+ }
  preset.addEventListener('change',()=>{if(preset.value!=='custom'){const t=presets[preset.value];accent.value=t.accent;background.value=t.bg;panel.value=t.panel;save()}else save()});
  [accent,background,panel].forEach(el=>el.addEventListener('input',()=>{preset.value='custom';save()}));
  $('#resetTheme').addEventListener('click',()=>{localStorage.removeItem('freeStrumTheme');load()});
