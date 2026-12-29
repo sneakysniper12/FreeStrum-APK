@@ -4,22 +4,27 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
-import android.view.ViewGroup
-import android.webkit.JavascriptInterface
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import org.json.JSONObject
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val pickAudioRequest = 4107
+    private val networkExecutor = Executors.newSingleThreadExecutor()
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,60 +35,125 @@ class MainActivity : Activity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
         webView = WebView(this)
-        webView.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        webView.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
         webView.settings.javaScriptEnabled = true
-        webView.addJavascriptInterface(FreeStrumNetwork(), "FreeStrumNet")
         webView.settings.domStorageEnabled = true
-        webView.settings.allowFileAccess = true
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(
+                webView,
+                "FreeStrumNet",
+                setOf("https://appassets.androidplatform.net")
+            ) { _, message: WebMessageCompat, sourceOrigin, isMainFrame, replyProxy: JavaScriptReplyProxy ->
+                // Never expose the authenticated native bridge to remote iframe content.
+                if (!isMainFrame || sourceOrigin.scheme != "https" ||
+                    sourceOrigin.host != "appassets.androidplatform.net") return@addWebMessageListener
+                val payload = message.data ?: return@addWebMessageListener
+                networkExecutor.execute {
+                    val response = performNetworkRequest(payload)
+                    runOnUiThread { replyProxy.postMessage(response) }
+                }
+            }
+        }
+
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?) =
                 request?.url?.let { assetLoader.shouldInterceptRequest(it) }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url ?: return false
-                return url.host != "appassets.androidplatform.net"
+                val uri = request?.url ?: return false
+                return uri.host != "appassets.androidplatform.net"
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(webView: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?): Boolean {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
                 this@MainActivity.fileChooserCallback?.onReceiveValue(null)
                 this@MainActivity.fileChooserCallback = filePathCallback
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "audio/*" }
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "audio/*"
+                }
                 startActivityForResult(intent, pickAudioRequest)
                 return true
             }
         }
         setContentView(webView)
-        if (savedInstanceState == null) webView.loadUrl("https://appassets.androidplatform.net/assets/index.html") else webView.restoreState(savedInstanceState)
+        if (savedInstanceState == null) {
+            webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+        } else {
+            webView.restoreState(savedInstanceState)
+        }
     }
 
-    private inner class FreeStrumNetwork {
-        @JavascriptInterface fun request(url: String, method: String, body: String): String {
-            var connection: HttpURLConnection? = null
-            return try {
-                val target = URL(url)
-                require(target.protocol == "http" || target.protocol == "https")
-                val conn = (target.openConnection() as HttpURLConnection).apply {
-                    requestMethod = method
-                    connectTimeout = 12000
-                    readTimeout = 30000
-                    setRequestProperty("Accept", "application/json")
-                    val cookie = getSharedPreferences("freelist", MODE_PRIVATE).getString("cookie", null)
-                    if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
-                    if (body.isNotEmpty()) { doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8") }
+    private fun performNetworkRequest(payload: String): String {
+        var connection: HttpURLConnection? = null
+        var requestId: Any? = null
+        return try {
+            val data = JSONObject(payload)
+            requestId = data.opt("id")
+            val target = URL(data.getString("url"))
+            require(target.protocol == "http" || target.protocol == "https") {
+                "Only HTTP and HTTPS server addresses are supported."
+            }
+            val method = data.optString("method", "GET").uppercase()
+            require(method == "GET" || method == "POST") { "Unsupported request method." }
+
+            val originKey = "cookie_" + target.protocol + "_" + target.host + "_" + target.port
+            val conn = (target.openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 12000
+                readTimeout = 30000
+                instanceFollowRedirects = false
+                setRequestProperty("Accept", "application/json")
+                getSharedPreferences("freelist", MODE_PRIVATE)
+                    .getString(originKey, null)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { setRequestProperty("Cookie", it) }
+                if (data.has("body") && !data.isNull("body")) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
-                connection = conn
-                if (body.isNotEmpty()) conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                conn.headerFields["Set-Cookie"]?.firstOrNull()?.substringBefore(";")?.let { cookie ->
-                    getSharedPreferences("freelist", MODE_PRIVATE).edit().putString("cookie", cookie).apply()
+            }
+            connection = conn
+            if (data.has("body") && !data.isNull("body")) {
+                conn.outputStream.use {
+                    it.write(data.getJSONObject("body").toString().toByteArray(Charsets.UTF_8))
                 }
-                val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val response = stream?.bufferedReader()?.use { it.readText() } ?: ""
-                JSONObject().put("status", code).put("body", response).toString()
-            } catch (e: Exception) {
-                JSONObject().put("status", 0).put("body", "").put("error", e.message ?: "Network error").toString()
-            } finally { connection?.disconnect() }
+            }
+            val code = conn.responseCode
+            conn.getHeaderField("Set-Cookie")
+                ?.substringBefore(";")
+                ?.takeIf { it.startsWith("fl_session=") }
+                ?.let { cookie ->
+                    getSharedPreferences("freelist", MODE_PRIVATE)
+                        .edit().putString(originKey, cookie).apply()
+                }
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            JSONObject()
+                .put("id", requestId)
+                .put("status", code)
+                .put("body", response)
+                .toString()
+        } catch (e: Exception) {
+            JSONObject()
+                .put("id", requestId)
+                .put("status", 0)
+                .put("body", "")
+                .put("error", e.message ?: "Network error")
+                .toString()
+        } finally {
+            connection?.disconnect()
         }
     }
 
@@ -96,8 +166,20 @@ class MainActivity : Activity() {
             fileChooserCallback = null
         }
     }
-    override fun onSaveInstanceState(outState: Bundle) { webView.saveState(outState); super.onSaveInstanceState(outState) }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        webView.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
     @Deprecated("Deprecated by Android")
-    override fun onBackPressed() { if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed() }
-    override fun onDestroy() { if (::webView.isInitialized) webView.destroy(); super.onDestroy() }
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) webView.destroy()
+        networkExecutor.shutdownNow()
+        super.onDestroy()
+    }
 }
