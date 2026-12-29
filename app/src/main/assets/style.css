@@ -40,7 +40,7 @@
 .sheet-print{margin:10px 0 0;background:#263442;color:var(--text)}
 @media print{
  body{background:#fff!important;color:#111!important;padding:0}
- header,footer,.hero,.upload,.streaming,.sheet-search,#generateSheet,#clearSheet,.sheet-toolbar,.import-chordpro,.server,.sectionhead button,.sheet-status{display:none!important}
+ header,footer,.hero,.upload,.streaming,.sheet-search,#generateSheet,#clearSheet,.sheet-toolbar,.sheet-print,.import-chordpro,.server,.sectionhead button,.sheet-status{display:none!important}
  main{max-width:none;padding:0}
  #sheet{background:#fff!important;border:0!important;color:#111!important;margin:0;padding:0}
  #sheetContent{max-height:none;overflow:visible;display:block}
